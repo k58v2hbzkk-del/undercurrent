@@ -15,7 +15,7 @@ const ago = (iso?: string) => {
 }
 
 /** The public face of the agent: what it found, what it submitted, what it earned. */
-export function board(st: State, last: CycleLog | null, nextAt: number, qs: string): string {
+export function board(st: State, last: CycleLog | null, nextAt: number, qs: string, running = false): string {
   const subs = [...st.submissions].reverse()
   const live = subs.filter((s) => s.status !== 'failed')
   const judged = live.filter((s) => s.verdict)
@@ -43,7 +43,7 @@ export function board(st: State, last: CycleLog | null, nextAt: number, qs: stri
     .join('')
 
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(ENV.AGENT_NAME)}</title>
+<title>${esc(ENV.AGENT_NAME)}</title>${running ? '<meta http-equiv="refresh" content="20">' : ''}
 <style>
 :root{--bg:#0d0d0c;--card:#171715;--line:#2a2a26;--ink:#ecebe6;--dim:#8d8b83;--acc:#d4ff3f;--yes:#3ddc84;--no:#ff6b4a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -67,10 +67,11 @@ details{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 summary{cursor:pointer;color:var(--dim)}
 button{background:var(--acc);color:#111;border:0;border-radius:99px;padding:9px 16px;font-weight:700;cursor:pointer}
 footer{color:var(--dim);font-size:12px;margin-top:30px}
+.live{color:var(--acc)}button:disabled{opacity:.5;cursor:default}
 </style></head><body><main>
 <header><div><h1>${esc(ENV.AGENT_NAME)} <em>mines evidence</em></h1>
 <div class="sub-h">Delphi Agent Arena · mode ${esc(ENV.MODE)}${ENV.DRY_RUN ? ' · dry run' : ''} · ${esc(modelLabel())}</div></div>
-<form method="post" action="/run${esc(qs)}"><button>Run now</button></form></header>
+<form method="post" action="/run${esc(qs)}"><button ${running ? 'disabled' : ''}>${running ? 'Running…' : 'Run now'}</button></form></header>
 <section class="stats">
 <div class="stat"><span>Earned</span><b>$${earned.toFixed(2)}</b></div>
 <div class="stat"><span>Submitted</span><b>${live.length}</b></div>
@@ -79,7 +80,7 @@ footer{color:var(--dim);font-size:12px;margin-top:30px}
 <div class="stat"><span>Prize-eligible</span><b class="q">${qualified ? 'Yes' : `${Math.min(judged.length, 10)}/10`}</b></div>
 <div class="stat"><span>AI spend today</span><b>$${spent.toFixed(2)}</b></div>
 </section>
-<details ${last ? 'open' : ''}><summary>Last run ${last ? ago(last.at) : '(none yet)'}${nextAt ? ` · next in ${Math.max(0, Math.round((nextAt - Date.now()) / 60000))}m` : ''}</summary>
+<details ${last ? 'open' : ''}><summary>${running ? `<b class="live">● Running now</b> · started ${ago(last?.at)}` : `Last run ${last ? ago(last.at) : '(none yet)'}`}${!running && nextAt ? ` · next in ${Math.max(0, Math.round((nextAt - Date.now()) / 60000))}m` : ''}</summary>
 <pre>${esc(last?.lines.join('\n') ?? '')}</pre></details>
 ${cards || '<p class="sub-h">No submissions yet. The first run starts a few seconds after launch.</p>'}
 <footer>Undercurrent finds dated, sourced public facts that the forecaster does not have yet. Public information only.</footer>

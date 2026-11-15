@@ -14,6 +14,9 @@ export interface CycleLog {
 }
 
 let running = false
+/** The run in progress, if any, so the dashboard can show it live. */
+export let current: CycleLog | null = null
+export const isRunning = () => running
 
 /** One full pass: refresh verdicts, pick markets, mine, filter, submit. */
 export async function cycle(): Promise<CycleLog> {
@@ -22,11 +25,9 @@ export async function cycle(): Promise<CycleLog> {
     log.lines.push(s)
     console.log(s)
   }
-  if (running) {
-    say('cycle already running, skipped')
-    return log
-  }
+  if (running) return current ?? log // a run is already going: report that one, don't start another
   running = true
+  current = log
   try {
     const st = load()
     const judged = await refreshVerdicts(st.submissions)
@@ -105,5 +106,6 @@ export async function cycle(): Promise<CycleLog> {
   } finally {
     save()
     running = false
+    current = null
   }
 }

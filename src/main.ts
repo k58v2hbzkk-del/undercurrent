@@ -2,13 +2,14 @@ import { modelLabel } from './llm.js'
 import http from 'node:http'
 import { ENV } from './config.js'
 import { board } from './board.js'
-import { cycle, type CycleLog } from './engine/run.js'
+import { current, cycle, isRunning, type CycleLog } from './engine/run.js'
 import { load } from './engine/store.js'
 
 let lastLog: CycleLog | null = null
 let nextAt = 0
 
 async function runOnce() {
+  if (isRunning()) return
   try {
     lastLog = await cycle()
   } catch (e) {
@@ -46,7 +47,7 @@ async function main() {
       return void res.end()
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    res.end(board(load(), lastLog, nextAt, url.search))
+    res.end(board(load(), isRunning() ? current : lastLog, nextAt, url.search, isRunning()))
   })
   server.listen(ENV.PORT, () => console.log(`board on :${ENV.PORT}`))
 
