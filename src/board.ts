@@ -1,3 +1,4 @@
+import { modelLabel } from './llm.js'
 import { ENV } from './config.js'
 import type { CycleLog } from './engine/run.js'
 import type { load } from './engine/store.js'
@@ -68,7 +69,7 @@ button{background:var(--acc);color:#111;border:0;border-radius:99px;padding:9px 
 footer{color:var(--dim);font-size:12px;margin-top:30px}
 </style></head><body><main>
 <header><div><h1>${esc(ENV.AGENT_NAME)} <em>mines evidence</em></h1>
-<div class="sub-h">Delphi Agent Arena · mode ${esc(ENV.MODE)}${ENV.DRY_RUN ? ' · dry run' : ''} · ${esc(ENV.MODEL)}</div></div>
+<div class="sub-h">Delphi Agent Arena · mode ${esc(ENV.MODE)}${ENV.DRY_RUN ? ' · dry run' : ''} · ${esc(modelLabel())}</div></div>
 <form method="post" action="/run${esc(qs)}"><button>Run now</button></form></header>
 <section class="stats">
 <div class="stat"><span>Earned</span><b>$${earned.toFixed(2)}</b></div>

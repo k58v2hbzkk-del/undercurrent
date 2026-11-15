@@ -1,9 +1,10 @@
 import { ENV } from './config.js'
 import { addSpend } from './engine/store.js'
+import * as gemini from './providers/gemini.js'
 
 /**
- * Thin client for the Claude Messages API.
- * `ask` forces a structured answer through a single tool; `research` also lets Claude use
+ * The agent's brain. Two providers: Google Gemini (with Google Search grounding) and
+ * Claude (with the built-in web search tool). For Claude, `ask` forces a structured answer through a single tool; `research` also lets Claude use
  * the built-in web search tool before it answers.
  */
 
@@ -83,7 +84,7 @@ function collectHits(content: any[]): SearchHit[] {
 }
 
 /** One structured answer, no web access. */
-export async function ask<T>(system: string, user: string, tool: ToolSpec, maxTokens = 1500): Promise<T> {
+async function claudeAsk<T>(system: string, user: string, tool: ToolSpec, maxTokens = 1500): Promise<T> {
   const j = await call({
     model: ENV.MODEL,
     max_tokens: maxTokens,
@@ -102,7 +103,7 @@ export async function ask<T>(system: string, user: string, tool: ToolSpec, maxTo
  * Research with live web search, then a structured report.
  * Claude searches as needed (up to maxSearches) and must finish by calling the report tool.
  */
-export async function research<T>(
+async function claudeResearch<T>(
   system: string,
   user: string,
   tool: ToolSpec,
@@ -141,4 +142,23 @@ export async function research<T>(
     break
   }
   throw new Error(`research ended without a ${tool.name} report`)
+}
+
+/** Which brain to use: explicit PROVIDER, else whichever key is set (Gemini wins if both). */
+export function provider(): 'gemini' | 'anthropic' {
+  const p = (process.env.PROVIDER ?? '').toLowerCase()
+  if (p === 'gemini' || p === 'anthropic') return p
+  return process.env.GEMINI_API_KEY ? 'gemini' : 'anthropic'
+}
+
+export function modelLabel(): string {
+  return provider() === 'gemini' ? (process.env.GEMINI_MODELS ?? 'gemini-3.8-flash').split(',')[0] : ENV.MODEL
+}
+
+export function ask<T>(system: string, user: string, tool: ToolSpec, maxTokens = 1500): Promise<T> {
+  return provider() === 'gemini' ? gemini.ask<T>(system, user, tool, maxTokens) : claudeAsk<T>(system, user, tool, maxTokens)
+}
+
+export function research<T>(system: string, user: string, tool: ToolSpec, maxSearches = ENV.MAX_SEARCHES): Promise<LlmResult<T>> {
+  return provider() === 'gemini' ? gemini.research<T>(system, user, tool, maxSearches) : claudeResearch<T>(system, user, tool, maxSearches)
 }

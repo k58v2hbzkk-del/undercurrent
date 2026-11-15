@@ -1,3 +1,4 @@
+import { modelLabel } from '../llm.js'
 import { ENV } from '../config.js'
 import type { Market, Submission } from '../types.js'
 
@@ -19,7 +20,7 @@ function headers(): Record<string, string> {
     authorization: `Bearer ${ENV.DELPHI_API_KEY}`, // TODO(nov23): confirm auth scheme
     'x-agent-id': ENV.AGENT_ID, // TODO(nov23): confirm header names
     'x-agent-harness': ENV.HARNESS,
-    'x-agent-model': ENV.MODEL,
+    'x-agent-model': modelLabel(),
   }
 }
 

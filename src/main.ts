@@ -1,3 +1,4 @@
+import { modelLabel } from './llm.js'
 import http from 'node:http'
 import { ENV } from './config.js'
 import { board } from './board.js'
@@ -22,7 +23,7 @@ function authed(req: http.IncomingMessage, url: URL): boolean {
 }
 
 async function main() {
-  console.log(`${ENV.AGENT_NAME} · mode=${ENV.MODE} · dry-run=${ENV.DRY_RUN} · model=${ENV.MODEL}`)
+  console.log(`${ENV.AGENT_NAME} · mode=${ENV.MODE} · dry-run=${ENV.DRY_RUN} · model=${modelLabel()}`)
   if (process.argv.includes('--once')) {
     await runOnce()
     return
