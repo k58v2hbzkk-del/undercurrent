@@ -198,8 +198,8 @@ Find up to 5 fresh facts that should move the forecaster. Use web search to veri
   }
 
   say('  · reading the top articles…')
-  const pages = await readLeads(leads, 8)
-  say(`  · read ${pages.length} articles, analysing…`)
+  const { pages, tried } = await readLeads(leads, 8)
+  say(`  · read ${pages.length} of ${tried} articles tried, analysing…`)
   const r = await ask<{ facts: MineResult['facts']; blocked?: string }>(
     SYSTEM,
     `${context}

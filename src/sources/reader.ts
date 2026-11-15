@@ -5,7 +5,36 @@ import type { Lead } from '../types.js'
  * without a paid search tool. Public pages only; anything that fails or is a login wall is skipped.
  */
 
-const UA = 'Mozilla/5.0 (compatible; Undercurrent/0.1; evidence research agent)'
+// A normal browser identity: many news sites refuse unknown bots on public article pages.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+
+/**
+ * Google News RSS links point to a wrapper page. Resolve one to the publisher's URL with the same
+ * public endpoint the Google News site uses. Best effort: returns null if Google changes it.
+ */
+export async function decodeGoogleNews(link: string): Promise<string | null> {
+  const id = link.match(/\/articles\/([^?]+)/)?.[1]
+  if (!id) return null
+  try {
+    const page = await (await fetch(`https://news.google.com/rss/articles/${id}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(10_000) })).text()
+    const sig = page.match(/data-n-a-sg="([^"]+)"/)?.[1]
+    const ts = page.match(/data-n-a-ts="([^"]+)"/)?.[1]
+    if (!sig || !ts) return null
+    const inner = JSON.stringify(['garturlreq', [['X', 'X', ['X', 'X'], null, null, 1, 1, 'US:en', null, 1, null, null, null, null, null, 0, 1], 'X', 'X', 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0], id, Number(ts), sig])
+    const body = 'f.req=' + encodeURIComponent(JSON.stringify([[['Fbv4je', inner, null, 'generic']]]))
+    const r = await fetch('https://news.google.com/_/DotsSplashUi/data/batchexecute', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', 'user-agent': UA },
+      body,
+      signal: AbortSignal.timeout(10_000),
+    })
+    const text = await r.text()
+    const m = text.match(/\[\\"garturlres\\",\\"(https?:[^\\"]+)\\"/) ?? text.match(/"garturlres","(https?:[^"]+)"/)
+    return m ? m[1] : null
+  } catch {
+    return null
+  }
+}
 
 export interface Page {
   url: string // final URL after redirects
@@ -57,13 +86,19 @@ export function extract(html: string): { title?: string; published?: string; tex
 
 export async function readPage(lead: Lead, maxChars = 2500): Promise<Page | null> {
   try {
-    const r = await fetch(lead.url, {
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
+    let target = lead.url
+    if (/news\.google\.com/.test(target)) {
+      const real = await decodeGoogleNews(target)
+      if (!real) return null
+      target = real
+    }
+    const r = await fetch(target, {
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9' },
       redirect: 'follow',
       signal: AbortSignal.timeout(12_000),
     })
     if (!r.ok || !/html/i.test(r.headers.get('content-type') ?? '')) return null
-    const final = r.url || lead.url
+    const final = r.url || target
     if (/news\.google\.com/.test(final)) return null // Google News wrapper page, not the article
     const html = (await r.text()).slice(0, 1_500_000)
     const x = extract(html)
@@ -81,13 +116,27 @@ export async function readPage(lead: Lead, maxChars = 2500): Promise<Page | null
   }
 }
 
-/** Read up to `n` leads, a few at a time. GDELT leads come first: they link straight to the article. */
-export async function readLeads(leads: Lead[], n = 8): Promise<Page[]> {
-  const ordered = [...leads.filter((l) => l.via === 'gdelt'), ...leads.filter((l) => l.via !== 'gdelt')]
+/**
+ * Read up to `n` leads, a few at a time, trying at most `maxTries`. Direct links (GDELT, Bing) come
+ * first, newest first, one article per outlet so a single site cannot crowd out the rest.
+ */
+export async function readLeads(leads: Lead[], n = 8, maxTries = 24): Promise<{ pages: Page[]; tried: number }> {
+  const direct = leads.filter((l) => l.via !== 'gnews')
+  const wrapped = leads.filter((l) => l.via === 'gnews')
+  const seenOutlet = new Set<string>()
+  const ordered = [...direct, ...wrapped].filter((l) => {
+    const k = (l.outlet ?? '').toLowerCase()
+    if (k && seenOutlet.has(k)) return false
+    if (k) seenOutlet.add(k)
+    return true
+  })
   const pages: Page[] = []
-  for (let i = 0; i < ordered.length && pages.length < n; i += 4) {
-    const batch = await Promise.all(ordered.slice(i, i + 4).map((l) => readPage(l)))
-    for (const p of batch) if (p && pages.length < n) pages.push(p)
+  let tried = 0
+  for (let i = 0; i < ordered.length && pages.length < n && tried < maxTries; i += 6) {
+    const batch = ordered.slice(i, i + 6)
+    tried += batch.length
+    const got = await Promise.all(batch.map((l) => readPage(l)))
+    for (const p of got) if (p && pages.length < n && !pages.some((x) => x.url === p.url)) pages.push(p)
   }
-  return pages
+  return { pages, tried }
 }

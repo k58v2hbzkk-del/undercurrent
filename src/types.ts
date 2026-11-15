@@ -52,5 +52,5 @@ export interface Lead {
   published?: string
   outlet?: string
   language?: string
-  via: 'gdelt' | 'gnews'
+  via: 'gdelt' | 'gnews' | 'bing'
 }
