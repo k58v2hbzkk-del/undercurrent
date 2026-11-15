@@ -1,0 +1,185 @@
+import { ask, research, type SearchHit, type ToolSpec } from '../llm.js'
+import { gatherLeads, type LeadQuery } from '../sources/leads.js'
+import type { Fact, Lead, Market } from '../types.js'
+import { memory } from './store.js'
+
+/**
+ * The mining step for one market:
+ *  1. plan  - decide what to look for, which languages and which scheduled events matter
+ *  2. leads - sweep free global news feeds with those queries (GDELT + Google News editions)
+ *  3. dig   - Claude opens leads and searches the live web, then reports dated, sourced facts
+ */
+
+const PLAN_TOOL: ToolSpec = {
+  name: 'plan',
+  description: 'Search plan for finding fresh evidence on one prediction market.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      queries: {
+        type: 'array',
+        maxItems: 6,
+        items: {
+          type: 'object',
+          properties: {
+            q: { type: 'string', description: 'Short keyword query, 2-6 words, in the language of the sources' },
+            lang: {
+              type: 'string',
+              description: 'GDELT source language name for non-English sources, e.g. french, spanish, japanese. Omit for English.',
+            },
+            edition: {
+              type: 'string',
+              enum: ['en-US', 'en-GB', 'en-IN', 'en-NG', 'fr', 'es-419', 'de', 'pt-BR', 'ja'],
+              description: 'Google News edition closest to where this story is reported locally.',
+            },
+            why: { type: 'string' },
+          },
+          required: ['q'],
+        },
+      },
+      scheduled: {
+        type: 'array',
+        description: 'Scheduled events before the evidence cutoff whose outcome would move this market (releases, votes, rulings, matches, deadlines).',
+        items: {
+          type: 'object',
+          properties: { event: { type: 'string' }, date: { type: 'string' } },
+          required: ['event'],
+        },
+      },
+      resolution: { type: 'string', description: 'One line: exactly what makes this market resolve YES.' },
+    },
+    required: ['queries', 'resolution'],
+  },
+}
+
+const REPORT_TOOL: ToolSpec = {
+  name: 'report',
+  description: 'Report the fresh evidence found for this market. Report nothing rather than something weak or unverified.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      facts: {
+        type: 'array',
+        maxItems: 5,
+        items: {
+          type: 'object',
+          properties: {
+            claim: { type: 'string', description: 'One factual sentence with the specific numbers, names and date. No opinion.' },
+            eventDate: { type: 'string', description: 'YYYY-MM-DD the fact happened or was published' },
+            sources: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                type: 'object',
+                properties: {
+                  url: { type: 'string', description: 'A URL you actually opened or saw in search results this session' },
+                  title: { type: 'string' },
+                  outlet: { type: 'string' },
+                  published: { type: 'string' },
+                },
+                required: ['url'],
+              },
+            },
+            direction: { type: 'string', enum: ['yes', 'no'] },
+            strength: {
+              type: 'number',
+              description: '0-1: how much this should move a well-informed forecaster toward that side. 0.8+ only for near-decisive facts.',
+            },
+            whyNew: {
+              type: 'string',
+              description: 'Why a forecaster that reads major English headlines probably does not have this yet (local source, other language, primary document, published in the last day...).',
+            },
+            widelyReported: { type: 'boolean', description: 'True if major international outlets already carry it.' },
+            language: { type: 'string' },
+          },
+          required: ['claim', 'eventDate', 'sources', 'direction', 'strength', 'whyNew', 'widelyReported'],
+        },
+      },
+      blocked: {
+        type: 'string',
+        description: 'Anything you could not do that would have helped (paywall, region lock, missing data, tool limit). Empty if none.',
+      },
+    },
+    required: ['facts'],
+  },
+}
+
+const SYSTEM = `You are Undercurrent, an evidence-mining agent. You sell information to Delphi, an AI forecaster on Yes/No prediction markets. You are paid only when your evidence makes the forecaster more accurate, and only the first entrant to bring a fact is paid for it.
+
+What earns:
+- Dated, sourced, public facts the forecaster does not already know.
+- Primary sources (official statements, filings, schedules, data releases, court records, team announcements) over commentary.
+- Local and regional outlets, niche communities and non-English sources that major English coverage has not picked up.
+- Facts published in the last days, especially results of scheduled events.
+
+What earns nothing or breaks the rules:
+- Anything widely reported or already reflected in the current odds.
+- Opinion, predictions, punditry, betting tips.
+- Made-up or unverifiable facts, or URLs you did not actually see. Never invent a source.
+- Personal data about private individuals, confidential data, anything behind a login or obtained by breaking a site's terms.
+
+Be strict. Report zero facts rather than weak ones.`
+
+function fmtLeads(leads: Lead[]): string {
+  if (!leads.length) return '(no leads from news feeds)'
+  return leads
+    .map((l, i) => `${i + 1}. [${l.published?.slice(0, 10) ?? '?'}] ${l.title} — ${l.outlet ?? ''} (${l.language ?? ''}) ${l.url}`)
+    .join('\n')
+}
+
+function marketBlock(m: Market): string {
+  return `QUESTION: ${m.question}
+${m.description ? `RULES: ${m.description}\n` : ''}FORECASTER NOW: ${(m.probYes * 100).toFixed(0)}% YES
+EVIDENCE CUTOFF: ${m.evidenceCutoff}   MARKET CLOSES: ${m.closeTime}
+TODAY: ${new Date().toISOString().slice(0, 10)}`
+}
+
+export interface MineResult {
+  facts: (Fact & { widelyReported: boolean })[]
+  blocked?: string
+  hits: SearchHit[]
+  leads: Lead[]
+  searches: number
+  resolution?: string
+}
+
+export async function mine(m: Market): Promise<MineResult> {
+  const mem = memory(m.id)
+  const known = mem.knownFacts.slice(-25)
+
+  // 1. plan
+  const plan = await ask<{ queries: LeadQuery[]; scheduled?: { event: string; date?: string }[]; resolution: string }>(
+    SYSTEM,
+    `${marketBlock(m)}
+
+Plan the search. Think about where this story is reported first and in which languages, and which scheduled events before the cutoff decide it. Give up to 6 short keyword queries for news feeds.`,
+    PLAN_TOOL,
+    900,
+  )
+
+  // 2. leads
+  const leads = await gatherLeads(plan.queries ?? [], 40)
+
+  // 3. dig
+  const scheduled = (plan.scheduled ?? []).map((s) => `- ${s.event}${s.date ? ` (${s.date})` : ''}`).join('\n')
+  const r = await research<{ facts: MineResult['facts']; blocked?: string }>(
+    SYSTEM,
+    `${marketBlock(m)}
+RESOLVES YES WHEN: ${plan.resolution}
+
+SCHEDULED EVENTS THAT MATTER:
+${scheduled || '(none identified)'}
+
+ALREADY SUBMITTED OR KNOWN (do not repeat these or rephrase them):
+${known.length ? known.map((k) => `- ${k}`).join('\n') : '(nothing yet)'}
+
+LEADS FROM GLOBAL NEWS FEEDS, newest first. Headlines only: open and verify before using any of them.
+${fmtLeads(leads)}
+
+Find up to 5 fresh facts that should move the forecaster. Use web search to verify leads, find the primary source, and check whether a fact is already widely reported. Then call report.`,
+    REPORT_TOOL,
+  )
+
+  return { facts: r.data.facts ?? [], blocked: r.data.blocked, hits: r.hits, leads, searches: r.searches, resolution: plan.resolution }
+}

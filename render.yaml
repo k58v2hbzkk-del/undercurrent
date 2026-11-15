@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: undercurrent
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    disk:
+      name: undercurrent-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: BOARD_PASSWORD
+        sync: false
+      - key: MODE
+        value: demo
+      - key: DRY_RUN
+        value: "true"
+      - key: DELPHI_API_KEY
+        sync: false
+      - key: DELPHI_API_URL
+        sync: false
+      - key: DAILY_SPEND_USD
+        value: "3"

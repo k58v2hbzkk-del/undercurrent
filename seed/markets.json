@@ -1,0 +1,52 @@
+[
+  {
+    "id": "demo-fed-dec",
+    "question": "Will the US Federal Reserve cut its policy rate at the December 2026 FOMC meeting?",
+    "description": "Resolves YES if the FOMC announces a lower federal funds target range at its December 2026 meeting.",
+    "probYes": 0.5,
+    "closeTime": "2026-12-10T19:00:00Z",
+    "evidenceCutoff": "2026-12-09T19:00:00Z",
+    "rewardPot": 300,
+    "category": "economics"
+  },
+  {
+    "id": "demo-ng-cpi",
+    "question": "Will Nigeria's headline inflation rate for October 2026, published by the National Bureau of Statistics, be lower than September 2026?",
+    "description": "Resolves YES if the NBS CPI report shows a lower year-on-year headline inflation rate for October 2026 than for September 2026.",
+    "probYes": 0.5,
+    "closeTime": "2026-11-30T17:00:00Z",
+    "evidenceCutoff": "2026-11-29T17:00:00Z",
+    "rewardPot": 150,
+    "category": "economics"
+  },
+  {
+    "id": "demo-btc-100k",
+    "question": "Will Bitcoin trade above $100,000 at 00:00 UTC on December 1, 2026?",
+    "description": "Resolves YES if the BTC/USD price on Coinbase is above $100,000 at 00:00 UTC on 1 December 2026.",
+    "probYes": 0.5,
+    "closeTime": "2026-12-01T00:00:00Z",
+    "evidenceCutoff": "2026-11-30T12:00:00Z",
+    "rewardPot": 200,
+    "category": "crypto"
+  },
+  {
+    "id": "demo-epl-top",
+    "question": "Will Arsenal be top of the Premier League table on December 1, 2026?",
+    "description": "Resolves YES if Arsenal are first in the official Premier League table at 00:00 UTC on 1 December 2026.",
+    "probYes": 0.5,
+    "closeTime": "2026-12-01T00:00:00Z",
+    "evidenceCutoff": "2026-11-30T12:00:00Z",
+    "rewardPot": 150,
+    "category": "sports"
+  },
+  {
+    "id": "demo-us-cpi",
+    "question": "Will US year-over-year CPI inflation for November 2026 be 3.0% or higher?",
+    "description": "Resolves YES if the BLS CPI-U all items 12-month change for November 2026, as first published, is 3.0% or higher.",
+    "probYes": 0.5,
+    "closeTime": "2026-12-15T13:30:00Z",
+    "evidenceCutoff": "2026-12-14T13:30:00Z",
+    "rewardPot": 250,
+    "category": "economics"
+  }
+]
