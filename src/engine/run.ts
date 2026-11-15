@@ -4,6 +4,7 @@ import type { Submission } from '../types.js'
 import { plan } from './composer.js'
 import { filterFacts } from './filter.js'
 import { mine } from './miner.js'
+import { QuotaError } from '../providers/gemini.js'
 import { pick } from './picker.js'
 import { load, logCycle, logFeedback, memory, record, save, spentToday, subsFor } from './store.js'
 
@@ -61,6 +62,10 @@ export async function cycle(): Promise<CycleLog> {
       try {
         res = await mine(m, say)
       } catch (e) {
+        if (e instanceof QuotaError) {
+          say(`  AI quota used up for now, resting until the next run. ${e.message}`)
+          break
+        }
         say(`  mining failed: ${(e as Error).message}`)
         continue
       }

@@ -12,11 +12,22 @@ import type { LlmResult, SearchHit, ToolSpec } from '../llm.js'
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
 const key = () => process.env.GEMINI_API_KEY ?? ''
-const models = () =>
-  (process.env.GEMINI_MODELS ?? 'gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean)
+/** Models for planning and writing (no search). Several, because the free tier is 20 requests a day per model. */
+const models = () => list(process.env.GEMINI_MODELS ?? 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite')
+/** Models for the Google Search step. On the free tier only Gemini 2.x includes free search grounding. */
+const searchModels = () => list(process.env.GEMINI_SEARCH_MODELS ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
+
+/** Raised when every model is out of quota, so the run can stop instead of failing market after market. */
+export class QuotaError extends Error {}
+
+// Free tier allows 5 requests a minute per model: keep at least 13 seconds between calls to one model.
+const lastCall = new Map<string, number>()
+async function pace(model: string) {
+  const wait = (process.env.PACE_MS ? Number(process.env.PACE_MS) : 13_000) - (Date.now() - (lastCall.get(model) ?? 0))
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+  lastCall.set(model, Date.now())
+}
 
 // Rough paid-tier prices, USD per million tokens; on the free tier the real cost is 0.
 const PRICE: [number, number] = [0.75, 3.75]
@@ -25,18 +36,21 @@ const PER_SEARCH = 0.014
 // A model that hit its free-tier quota is rested for a while instead of retried on every call.
 const restUntil = new Map<string, number>()
 
-type Opts = { timeoutMs?: number; thinking?: 'minimal' | 'low' | 'medium' | 'high' }
-let thinkingSupported = true
+type Opts = { timeoutMs?: number; thinking?: 'minimal' | 'low' | 'medium' | 'high'; search?: boolean }
+const noThinking = new Set<string>()
 
 async function generate(body: Record<string, unknown>, opts: Opts = {}): Promise<{ j: any; model: string }> {
   if (!key()) throw new Error('GEMINI_API_KEY is not set')
   let lastErr = ''
-  const all = models()
+  let quotaHits = 0
+  const all = opts.search ? searchModels() : models()
   const ready = all.filter((m) => (restUntil.get(m) ?? 0) < Date.now())
   for (const model of ready.length ? ready : all) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const gc: any = { ...(body.generationConfig as object) }
-      if (opts.thinking && thinkingSupported) gc.thinkingConfig = { thinkingLevel: opts.thinking }
+      // thinkingLevel is a Gemini 3 setting; older models get no thinking config.
+      if (opts.thinking && /gemini-[3-9]/.test(model) && !noThinking.has(model)) gc.thinkingConfig = { thinkingLevel: opts.thinking }
+      await pace(model)
       let r: Response
       try {
         r = await fetch(`${BASE}/${model}:generateContent`, {
@@ -55,11 +69,16 @@ async function generate(body: Record<string, unknown>, opts: Opts = {}): Promise
       if (r.ok) return { j, model }
       lastErr = `Gemini ${model} ${r.status}: ${JSON.stringify(j?.error?.message ?? j).slice(0, 240)}`
       // Older models reject thinkingLevel: drop it once and retry the same model.
-      if (r.status === 400 && /thinking/i.test(lastErr) && thinkingSupported) {
-        thinkingSupported = false
+      if (r.status === 400 && /thinking/i.test(lastErr) && !noThinking.has(model)) {
+        noThinking.add(model)
         continue
       }
-      if (r.status === 429) restUntil.set(model, Date.now() + 15 * 60_000)
+      if (r.status === 429) {
+        quotaHits++
+        // "per day" quota: rest for hours. Per-minute: a couple of minutes.
+        const daily = /per.?day|PerDay|daily/i.test(JSON.stringify(j))
+        restUntil.set(model, Date.now() + (daily ? 6 * 3_600_000 : 2 * 60_000))
+      }
       if (r.status === 404) restUntil.set(model, Date.now() + 24 * 3_600_000)
       if (r.status === 404 || r.status === 429 || r.status === 403) break
       if (r.status >= 500 && attempt === 0) {
@@ -69,6 +88,7 @@ async function generate(body: Record<string, unknown>, opts: Opts = {}): Promise
       throw new Error(lastErr)
     }
   }
+  if (quotaHits && quotaHits >= (ready.length ? ready : all).length) throw new QuotaError(`free quota used up (${lastErr.slice(0, 120)})`)
   throw new Error(lastErr || 'no Gemini model available')
 }
 
@@ -158,7 +178,7 @@ export async function research<T>(system: string, user: string, tool: ToolSpec, 
     ],
     tools: [{ google_search: {} }],
     generationConfig: { maxOutputTokens: maxTokens },
-  }, { thinking: 'low', timeoutMs: 180_000 })
+  }, { thinking: 'low', timeoutMs: 180_000, search: true })
   const searches = account(j)
   const notes = text(j)
   const gm = j?.candidates?.[0]?.groundingMetadata ?? {}
