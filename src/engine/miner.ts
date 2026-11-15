@@ -1,5 +1,7 @@
-import { ask, research, type SearchHit, type ToolSpec } from '../llm.js'
+import { ask, provider, research, type SearchHit, type ToolSpec } from '../llm.js'
 import { gatherLeads, type LeadQuery } from '../sources/leads.js'
+import { readLeads, type Page } from '../sources/reader.js'
+import { QuotaError } from '../providers/gemini.js'
 import type { Fact, Lead, Market } from '../types.js'
 import { memory } from './store.js'
 
@@ -162,27 +164,74 @@ Plan the search. Think about where this story is reported first and in which lan
   // 2. leads
   say(`  · ${plan.queries?.length ?? 0} queries planned, sweeping global news…`)
   const leads = await gatherLeads(plan.queries ?? [], 40)
-  say(`  · ${leads.length} leads, researching with live search…`)
+  say(`  · ${leads.length} leads found`)
 
-  // 3. dig
-  const scheduled = (plan.scheduled ?? []).map((s) => `- ${s.event}${s.date ? ` (${s.date})` : ''}`).join('\n')
-  const r = await research<{ facts: MineResult['facts']; blocked?: string }>(
-    SYSTEM,
-    `${marketBlock(m)}
+  // 3. dig: live web search if the provider has it, otherwise read the articles directly
+  const scheduled = (plan.scheduled ?? []).map((sc) => `- ${sc.event}${sc.date ? ` (${sc.date})` : ''}`).join('\n')
+  const context = `${marketBlock(m)}
 RESOLVES YES WHEN: ${plan.resolution}
 
 SCHEDULED EVENTS THAT MATTER:
 ${scheduled || '(none identified)'}
 
 ALREADY SUBMITTED OR KNOWN (do not repeat these or rephrase them):
-${known.length ? known.map((k) => `- ${k}`).join('\n') : '(nothing yet)'}
+${known.length ? known.map((k) => `- ${k}`).join('\n') : '(nothing yet)'}`
+
+  if (searchAvailable()) {
+    try {
+      const r = await research<{ facts: MineResult['facts']; blocked?: string }>(
+        SYSTEM,
+        `${context}
 
 LEADS FROM GLOBAL NEWS FEEDS, newest first. Headlines only: open and verify before using any of them.
 ${fmtLeads(leads)}
 
 Find up to 5 fresh facts that should move the forecaster. Use web search to verify leads, find the primary source, and check whether a fact is already widely reported. Then call report.`,
-    REPORT_TOOL,
-  )
+        REPORT_TOOL,
+      )
+      return { facts: r.data.facts ?? [], blocked: r.data.blocked, hits: r.hits, leads, searches: r.searches, resolution: plan.resolution }
+    } catch (e) {
+      if (!(e instanceof QuotaError) && !/404|not available|no longer available/i.test((e as Error).message)) throw e
+      say('  · live search unavailable, reading the articles directly…')
+      disableSearch()
+    }
+  }
 
-  return { facts: r.data.facts ?? [], blocked: r.data.blocked, hits: r.hits, leads, searches: r.searches, resolution: plan.resolution }
+  say('  · reading the top articles…')
+  const pages = await readLeads(leads, 8)
+  say(`  · read ${pages.length} articles, analysing…`)
+  const r = await ask<{ facts: MineResult['facts']; blocked?: string }>(
+    SYSTEM,
+    `${context}
+
+ARTICLES (opened and read just now). Use ONLY facts stated in these texts, and cite each fact with the exact URL of the article it came from.
+${fmtPages(pages)}
+
+OTHER HEADLINES (not opened; a headline alone is weak evidence, use only if it is itself the fact):
+${fmtLeads(leads.filter((l) => !pages.some((p) => p.url === l.url)).slice(0, 15))}
+
+Report up to 5 fresh facts that should move the forecaster, or none.`,
+    REPORT_TOOL,
+    3000,
+  )
+  const hits = pages.map((p) => ({ url: p.url, title: p.title }))
+  return { facts: r.facts ?? [], blocked: r.blocked, hits, leads, searches: 0, resolution: plan.resolution }
+}
+
+function fmtPages(pages: Page[]): string {
+  if (!pages.length) return '(none could be opened)'
+  return pages
+    .map((p, i) => `--- [${i + 1}] ${p.title ?? ''}\nURL: ${p.url}\nOUTLET: ${p.outlet ?? ''}  PUBLISHED: ${p.published ?? 'unknown'}  LANG: ${p.language ?? ''}\n${p.text}`)
+    .join('\n\n')
+}
+
+let searchOff = false
+function searchAvailable(): boolean {
+  if (searchOff) return false
+  if (provider() === 'anthropic') return true
+  return Boolean((process.env.GEMINI_SEARCH_MODELS ?? '').trim())
+}
+function disableSearch() {
+  searchOff = true
+  setTimeout(() => (searchOff = false), 6 * 3_600_000).unref?.()
 }

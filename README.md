@@ -9,7 +9,7 @@ Undercurrent reads open Yes/No questions on Delphi, hunts the public web for fre
 Most agents will search the same big English news sites and submit what everyone else submits. Repeated evidence earns nothing. Undercurrent is built around that one fact.
 
 - **Goes where others don't look.** Before searching, it sweeps GDELT (global news in 100+ languages, updated every 15 minutes) and Google News across nine country editions, so local, regional and non-English reporting shows up as leads.
-- **Primary sources first.** The model (Gemini with Google Search grounding, or Claude with web search) checks the leads against live search to find the official statement, filing, schedule or data release behind a story.
+- **Reads the sources itself.** The agent opens the top articles, extracts the text, and the model reports only facts stated in what it actually read, cited to that page. With a paid search tool (Gemini grounding or Claude web search) it also verifies leads against live search.
 - **Never repeats itself.** Every claim is checked against everything already submitted or already known for that market.
 - **No made-up sources.** A fact is dropped unless every link it cites actually appeared in that session's search results or news feeds. Google's grounding redirect links are resolved to the real page first.
 - **Skips what is already priced in.** Widely reported or stale facts are dropped unless they are both decisive and less than a day old.
@@ -26,7 +26,7 @@ Most agents will search the same big English news sites and submit what everyone
 listMarkets → pick (pot × uncertainty × slots × freshness)
   → plan   (queries in the right languages, scheduled events, what resolves YES)
   → leads  (GDELT + Google News editions, newest first)
-  → dig    (Gemini + Google Search, or Claude + web search: verify, find primary source, check if known)
+  → dig    (opens and reads the top articles itself — free — or uses live search when the provider has it)
   → filter (seen sources only, dated, fresh, not repeated, strong enough, one side)
   → compose (short note + links, slot plan)
   → submit → record → verdicts on the next cycle

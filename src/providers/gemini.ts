@@ -15,8 +15,11 @@ const key = () => process.env.GEMINI_API_KEY ?? ''
 const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean)
 /** Models for planning and writing (no search). Several, because the free tier is 20 requests a day per model. */
 const models = () => list(process.env.GEMINI_MODELS ?? 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite')
-/** Models for the Google Search step. On the free tier only Gemini 2.x includes free search grounding. */
-const searchModels = () => list(process.env.GEMINI_SEARCH_MODELS ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
+/**
+ * Models for the Google Search step. Empty by default: search grounding is not free on current
+ * Gemini models, so the agent reads articles itself. With billing on, set e.g. gemini-3.8-flash.
+ */
+const searchModels = () => list(process.env.GEMINI_SEARCH_MODELS ?? '')
 
 /** Raised when every model is out of quota, so the run can stop instead of failing market after market. */
 export class QuotaError extends Error {}
