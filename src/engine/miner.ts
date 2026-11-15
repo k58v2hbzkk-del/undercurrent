@@ -144,11 +144,12 @@ export interface MineResult {
   resolution?: string
 }
 
-export async function mine(m: Market): Promise<MineResult> {
+export async function mine(m: Market, say: (s: string) => void = () => {}): Promise<MineResult> {
   const mem = memory(m.id)
   const known = mem.knownFacts.slice(-25)
 
   // 1. plan
+  say('  · planning the search…')
   const plan = await ask<{ queries: LeadQuery[]; scheduled?: { event: string; date?: string }[]; resolution: string }>(
     SYSTEM,
     `${marketBlock(m)}
@@ -159,7 +160,9 @@ Plan the search. Think about where this story is reported first and in which lan
   )
 
   // 2. leads
+  say(`  · ${plan.queries?.length ?? 0} queries planned, sweeping global news…`)
   const leads = await gatherLeads(plan.queries ?? [], 40)
+  say(`  · ${leads.length} leads, researching with live search…`)
 
   // 3. dig
   const scheduled = (plan.scheduled ?? []).map((s) => `- ${s.event}${s.date ? ` (${s.date})` : ''}`).join('\n')

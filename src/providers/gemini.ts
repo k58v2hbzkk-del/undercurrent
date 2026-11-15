@@ -25,23 +25,40 @@ const PER_SEARCH = 0.014
 // A model that hit its free-tier quota is rested for a while instead of retried on every call.
 const restUntil = new Map<string, number>()
 
-async function generate(body: Record<string, unknown>): Promise<{ j: any; model: string }> {
+type Opts = { timeoutMs?: number; thinking?: 'minimal' | 'low' | 'medium' | 'high' }
+let thinkingSupported = true
+
+async function generate(body: Record<string, unknown>, opts: Opts = {}): Promise<{ j: any; model: string }> {
   if (!key()) throw new Error('GEMINI_API_KEY is not set')
   let lastErr = ''
   const all = models()
   const ready = all.filter((m) => (restUntil.get(m) ?? 0) < Date.now())
   for (const model of ready.length ? ready : all) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await fetch(`${BASE}/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': key() },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(180_000),
-      })
+      const gc: any = { ...(body.generationConfig as object) }
+      if (opts.thinking && thinkingSupported) gc.thinkingConfig = { thinkingLevel: opts.thinking }
+      let r: Response
+      try {
+        r = await fetch(`${BASE}/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key() },
+          body: JSON.stringify({ ...body, generationConfig: gc }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 150_000),
+        })
+      } catch (e) {
+        // Too slow or network error: rest this model briefly and try the next one.
+        lastErr = `Gemini ${model}: ${(e as Error).message}`
+        restUntil.set(model, Date.now() + 5 * 60_000)
+        break
+      }
       const j: any = await r.json().catch(() => ({}))
       if (r.ok) return { j, model }
       lastErr = `Gemini ${model} ${r.status}: ${JSON.stringify(j?.error?.message ?? j).slice(0, 240)}`
-      // 404: model not available to this key. 429: quota for this model. Try the next model.
+      // Older models reject thinkingLevel: drop it once and retry the same model.
+      if (r.status === 400 && /thinking/i.test(lastErr) && thinkingSupported) {
+        thinkingSupported = false
+        continue
+      }
       if (r.status === 429) restUntil.set(model, Date.now() + 15 * 60_000)
       if (r.status === 404) restUntil.set(model, Date.now() + 24 * 3_600_000)
       if (r.status === 404 || r.status === 429 || r.status === 403) break
@@ -109,7 +126,7 @@ export async function ask<T>(system: string, user: string, tool: ToolSpec, maxTo
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: `${user}\n\n${schemaNote(tool)}` }] }],
     generationConfig: { responseMimeType: 'application/json', maxOutputTokens: maxTokens },
-  })
+  }, { thinking: 'low', timeoutMs: 90_000 })
   account(j)
   return parseJson<T>(text(j))
 }
@@ -141,7 +158,7 @@ export async function research<T>(system: string, user: string, tool: ToolSpec, 
     ],
     tools: [{ google_search: {} }],
     generationConfig: { maxOutputTokens: maxTokens },
-  })
+  }, { thinking: 'low', timeoutMs: 180_000 })
   const searches = account(j)
   const notes = text(j)
   const gm = j?.candidates?.[0]?.groundingMetadata ?? {}

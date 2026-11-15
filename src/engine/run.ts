@@ -59,7 +59,7 @@ export async function cycle(): Promise<CycleLog> {
       save()
       let res
       try {
-        res = await mine(m)
+        res = await mine(m, say)
       } catch (e) {
         say(`  mining failed: ${(e as Error).message}`)
         continue
