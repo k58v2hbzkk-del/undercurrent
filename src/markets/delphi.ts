@@ -22,6 +22,7 @@ function evidence(): EvidenceClient {
     agentId: ENV.AGENT_ID,
     agentHarness: ENV.HARNESS,
     agentModel: modelLabel().slice(0, 64),
+    extraHeaders: { 'User-Agent': `${ENV.HARNESS} (+https://github.com/k58v2hbzkk-del/undercurrent)` },
   })
   return client
 }
@@ -85,7 +86,8 @@ export async function submitEvidence(sub: Submission): Promise<string> {
   try {
     const { data } = await c.submitEvidence({
       note: sub.note,
-      links: sub.links.slice(0, 10),
+      // a submission holds at most 3 items in total: the note plus up to 2 links
+      links: sub.links.slice(0, 2),
       marketAddress: sub.marketId,
       idempotencyKey: keyFor(sub),
     })
