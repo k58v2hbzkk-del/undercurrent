@@ -2,6 +2,7 @@ import { modelLabel } from './llm.js'
 import http from 'node:http'
 import { ENV } from './config.js'
 import { board } from './board.js'
+import { publicPage } from './public.js'
 import { current, cycle, isRunning, type CycleLog } from './engine/run.js'
 import { load } from './engine/store.js'
 
@@ -38,8 +39,9 @@ async function main() {
     const url = new URL(req.url ?? '/', 'http://x')
     if (url.pathname === '/health') return void res.end('ok')
     if (!authed(req, url)) {
-      res.writeHead(401, { 'content-type': 'text/plain' })
-      return void res.end('add ?key=YOUR_BOARD_PASSWORD to the address')
+      // no password: the public read-only page
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      return void res.end(publicPage(load(), nextAt, isRunning()))
     }
     if (url.pathname === '/api/state') {
       res.writeHead(200, { 'content-type': 'application/json' })
