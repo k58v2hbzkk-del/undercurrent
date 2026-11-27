@@ -14,7 +14,9 @@ export const ENV = {
   MODE: str('MODE', 'demo') as 'demo' | 'delphi',
   DRY_RUN: bool('DRY_RUN', true), // even in delphi mode, only submit when DRY_RUN=false
   DELPHI_API_URL: str('DELPHI_API_URL'),
-  DELPHI_API_KEY: str('DELPHI_API_KEY'),
+  DELPHI_API_KEY: str('DELPHI_API_KEY') || str('DELPHI_API_ACCESS_KEY'),
+  COMPETITION_SITE_URL: str('COMPETITION_SITE_URL'), // serves /markets.json
+  ACCEPT_TERMS: str('ACCEPT_TERMS'), // evidence terms version you have read and accept
 
   // Brain: Claude with the built-in web search tool
   ANTHROPIC_KEY: str('ANTHROPIC_API_KEY'),

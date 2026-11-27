@@ -7,10 +7,14 @@
     "start": "tsx src/main.ts",
     "once": "tsx src/main.ts --once",
     "test": "tsx --test src/engine/engine.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "tsx src/check.ts"
   },
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
+    "@gensyn-ai/gensyn-delphi-sdk": "^2.4.1",
     "fast-xml-parser": "^4.5.0",
     "tsx": "^4.19.0"
   },
