@@ -76,7 +76,7 @@ export async function cycle(): Promise<CycleLog> {
       for (const r of f.rejected) say(`  ✗ ${r.reason}: ${r.claim.slice(0, 110)}`)
       if (!f.keep.length || !f.side) {
         // nothing new: back off this market for a while so budget goes elsewhere
-        mem.skippedUntil = new Date(Date.now() + 8 * 3_600_000).toISOString()
+        mem.skippedUntil = new Date(Date.now() + 4 * 3_600_000).toISOString()
         save()
         say('  nothing new worth a slot')
         continue

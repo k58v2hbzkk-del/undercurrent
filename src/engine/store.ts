@@ -33,6 +33,8 @@ export function load(): State {
   if (state) return state
   try {
     state = { ...blank(), ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }
+    // a restart usually means new settings: give every market a fresh look
+    for (const m of Object.values(state!.markets ?? {})) delete (m as { skippedUntil?: string }).skippedUntil
   } catch {
     state = blank()
   }
