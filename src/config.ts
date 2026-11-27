@@ -25,10 +25,10 @@ export const ENV = {
   MAX_SEARCHES: num('MAX_SEARCHES', 6), // web searches per market per cycle (cost control)
 
   // Pace and budget
-  CYCLE_MIN: num('CYCLE_MIN', 180),
+  CYCLE_MIN: num('CYCLE_MIN', 90),
   MARKETS_PER_CYCLE: num('MARKETS_PER_CYCLE', 3),
   MAX_SUBS_PER_MARKET: num('MAX_SUBS_PER_MARKET', 3), // competition limit
-  MIN_STRENGTH: num('MIN_STRENGTH', 0.55), // 0..1, how hard a fact must move the odds to be worth a slot
+  MIN_STRENGTH: num('MIN_STRENGTH', 0.35), // 0..1, how hard a fact must move the odds to be worth a slot
   MIN_HOURS_TO_CUTOFF: num('MIN_HOURS_TO_CUTOFF', 1),
   DAILY_SPEND_USD: num('DAILY_SPEND_USD', 3), // rough cap on API spend per day
 
