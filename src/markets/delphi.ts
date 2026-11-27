@@ -50,15 +50,16 @@ export async function listMarkets(): Promise<Market[]> {
     .map((m) => ({
       id: String(m.address).toLowerCase(),
       question: String(m.question ?? m.title ?? ''),
-      description: [m.description, m.rules, ...(m.dataSources ?? []).map((d: string) => `Resolution source: ${d}`)]
+      description: [m.resolutionCriteria, m.description, m.rules, ...(m.dataSources ?? []).map((d: string) => `Resolution source: ${d}`)]
         .filter(Boolean)
         .join('\n'),
       probYes: pct(m.forecast?.yes ?? m.forecasterProbability ?? m.odds?.yes),
-      closeTime: m.closeAt ?? m.closesAt ?? m.evidenceCutoffAt,
+      closeTime: m.closesAt ?? m.closeAt ?? m.evidenceCutoffAt,
       evidenceCutoff: m.evidenceCutoffAt,
-      rewardPot: usdc(m.judgementPot ?? m.judgementPotRemainingBaseUnits ?? m.rewardPot ?? 0),
-      category: m.category,
-      url: m.url ?? `${ENV.COMPETITION_SITE_URL.replace(/\/$/, '')}/markets/${m.address}`,
+      // pots are USDC.e base units (6 decimals): "20000000" = $20
+      rewardPot: (Number(m.pots?.judgement ?? 0) + Number(m.pots?.settlement ?? 0)) / 1e6 || usdc(m.rewardPot ?? 0),
+      category: m.categoryLabel ?? m.category,
+      url: m.delphiUrl ?? m.url ?? `${ENV.COMPETITION_SITE_URL.replace(/\/$/, '')}/markets/${m.address}`,
     }))
 }
 
