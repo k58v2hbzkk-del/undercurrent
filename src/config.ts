@@ -1,7 +1,8 @@
-const num = (k: string, d: number) => (process.env[k] !== undefined && process.env[k] !== '' ? Number(process.env[k]) : d)
-const str = (k: string, d = '') => process.env[k] ?? d
-const bool = (k: string, d = false) =>
-  process.env[k] === undefined || process.env[k] === '' ? d : process.env[k] === '1' || process.env[k] === 'true'
+// Values pasted from a phone often carry a stray space or line break: trim everything.
+const raw = (k: string) => (process.env[k] ?? '').trim()
+const num = (k: string, d: number) => (raw(k) !== '' ? Number(raw(k)) : d)
+const str = (k: string, d = '') => raw(k) || d
+const bool = (k: string, d = false) => (raw(k) === '' ? d : ['1', 'true', 'yes'].includes(raw(k).toLowerCase()))
 
 export const ENV = {
   AGENT_NAME: str('AGENT_NAME', 'Undercurrent'),
@@ -11,7 +12,7 @@ export const ENV = {
   // Where markets come from and where evidence goes.
   //  demo   - seed/markets.json, submissions written to data/outbox.json only (no network to Delphi)
   //  delphi - live Delphi competition API (needs DELPHI_API_KEY, available from 23 November)
-  MODE: str('MODE', 'demo') as 'demo' | 'delphi',
+  MODE: str('MODE', 'demo').toLowerCase() as 'demo' | 'delphi',
   DRY_RUN: bool('DRY_RUN', true), // even in delphi mode, only submit when DRY_RUN=false
   DELPHI_API_URL: str('DELPHI_API_URL'),
   DELPHI_API_KEY: str('DELPHI_API_KEY') || str('DELPHI_API_ACCESS_KEY'),
