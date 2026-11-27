@@ -1,0 +1,11 @@
+name: keep-awake
+# Render's free plan sleeps after 15 min without traffic, which would pause the agent's cycles.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 90 https://undercurrent-4ol4.onrender.com/health || true
