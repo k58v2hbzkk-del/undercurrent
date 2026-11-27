@@ -121,7 +121,10 @@ What earns nothing or breaks the rules:
 - Made-up or unverifiable facts, or URLs you did not actually see. Never invent a source.
 - Personal data about private individuals, confidential data, anything behind a login or obtained by breaking a site's terms.
 
-Be strict. Report zero facts rather than weak ones.`
+How to report:
+- Report the most relevant dated facts you found (up to 5), each with an honest strength score and the widelyReported flag set truthfully. A separate filter decides what is worth a submission slot, so do not hold back a real, sourced fact just because it might be weak: score it low instead.
+- Recent polls, official schedules, candidate or team announcements, data releases and local reporting from the last few days all count as facts when they are dated and sourced.
+- Report zero facts only when nothing in the material is relevant, dated and sourced.`
 
 function fmtLeads(leads: Lead[]): string {
   if (!leads.length) return '(no leads from news feeds)'
@@ -210,7 +213,7 @@ ${fmtPages(pages)}
 OTHER HEADLINES (not opened; a headline alone is weak evidence, use only if it is itself the fact):
 ${fmtLeads(leads.filter((l) => !pages.some((p) => p.url === l.url)).slice(0, 15))}
 
-Report up to 5 fresh facts that should move the forecaster, or none.`,
+Report up to 5 relevant, dated facts from these articles with honest strength scores. Prefer the freshest and least widely reported.`,
     REPORT_TOOL,
     3000,
   )
