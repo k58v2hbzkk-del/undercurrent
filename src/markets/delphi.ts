@@ -115,3 +115,15 @@ export async function getVerdict(id: string): Promise<Submission['verdict'] | nu
 export async function sendFeedback(_text: string): Promise<void> {
   throw new Error('no feedback API: use the competition feedback form')
 }
+
+/** Startup check: prints whether the evidence terms are accepted, and the version to accept. */
+export async function termsStatus(): Promise<string> {
+  const { data: t } = await evidence().getTerms()
+  if (t.acceptedAt) return `terms ${t.version}: accepted ${t.acceptedAt}`
+  if (ENV.ACCEPT_TERMS === t.version) {
+    await evidence().acceptTerms(t.version)
+    termsOk = true
+    return `terms ${t.version}: accepted now (ACCEPT_TERMS matches)`
+  }
+  return `terms ${t.version}: NOT accepted. Read ${t.url}, then set ACCEPT_TERMS=${t.version}`
+}

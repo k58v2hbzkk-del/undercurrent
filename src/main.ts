@@ -25,6 +25,10 @@ function authed(req: http.IncomingMessage, url: URL): boolean {
 
 async function main() {
   console.log(`${ENV.AGENT_NAME} · mode=${ENV.MODE} · dry-run=${ENV.DRY_RUN} · model=${modelLabel()}`)
+  if (ENV.MODE === 'delphi') {
+    const { termsStatus } = await import('./markets/delphi.js')
+    console.log(await termsStatus().catch((e) => `terms check failed: ${(e as Error).message}`))
+  }
   if (process.argv.includes('--once')) {
     await runOnce()
     return
