@@ -1,5 +1,5 @@
 import { ENV } from '../config.js'
-import { listMarkets, refreshVerdicts, sendFeedback, submit } from '../markets/index.js'
+import { listMarkets, refreshVerdicts, sendFeedback, submit, syncFromDelphi } from '../markets/index.js'
 import type { Submission } from '../types.js'
 import { plan } from './composer.js'
 import { filterFacts } from './filter.js'
@@ -31,6 +31,12 @@ export async function cycle(): Promise<CycleLog> {
   current = log
   try {
     const st = load()
+    const synced = await syncFromDelphi(st.submissions).catch((e) => (say(`sync failed: ${(e as Error).message}`), 0))
+    if (synced) {
+      for (const s of st.submissions) if (s.side) memory(s.marketId).side ??= s.side
+      save()
+      say(`restored ${synced} submissions from Delphi`)
+    }
     const judged = await refreshVerdicts(st.submissions)
     if (judged) {
       save()
@@ -49,6 +55,7 @@ export async function cycle(): Promise<CycleLog> {
     }
 
     const markets = await listMarkets()
+    for (const s of st.submissions) if (!s.question) s.question = markets.find((m) => m.id === s.marketId)?.question ?? ''
     const chosen = pick(markets)
     say(`${markets.length} markets, mining ${chosen.length}`)
 
@@ -76,7 +83,7 @@ export async function cycle(): Promise<CycleLog> {
       for (const r of f.rejected) say(`  ✗ ${r.reason}: ${r.claim.slice(0, 110)}`)
       if (!f.keep.length || !f.side) {
         // nothing new: back off this market for a while so budget goes elsewhere
-        mem.skippedUntil = new Date(Date.now() + 4 * 3_600_000).toISOString()
+        mem.skippedUntil = new Date(Date.now() + 2 * 3_600_000).toISOString()
         save()
         say('  nothing new worth a slot')
         continue

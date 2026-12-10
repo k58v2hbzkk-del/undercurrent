@@ -25,8 +25,10 @@ export const ENV = {
   MAX_SEARCHES: num('MAX_SEARCHES', 6), // web searches per market per cycle (cost control)
 
   // Pace and budget
-  CYCLE_MIN: num('CYCLE_MIN', 90),
-  MARKETS_PER_CYCLE: num('MARKETS_PER_CYCLE', 3),
+  CYCLE_MIN: num('CYCLE_MIN', 60),
+  MARKETS_PER_CYCLE: num('MARKETS_PER_CYCLE', 5),
+  // when the competition closes; in its last 36 hours the agent spends slots instead of saving them
+  COMPETITION_END: str('COMPETITION_END', '2026-12-11T17:00:00Z'),
   MAX_SUBS_PER_MARKET: num('MAX_SUBS_PER_MARKET', 3), // competition limit
   MIN_STRENGTH: num('MIN_STRENGTH', 0.35), // 0..1, how hard a fact must move the odds to be worth a slot
   MIN_HOURS_TO_CUTOFF: num('MIN_HOURS_TO_CUTOFF', 1),

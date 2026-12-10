@@ -5,6 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'uc-'))
+process.env.COMPETITION_END = '2099-01-01T00:00:00Z'
 
 const { filterFacts, similarity } = await import('./filter.js')
 const { plan } = await import('./composer.js')

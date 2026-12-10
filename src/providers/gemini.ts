@@ -14,7 +14,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
 const key = () => process.env.GEMINI_API_KEY ?? ''
 const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean)
 /** Models for planning and writing (no search). Several, because the free tier is 20 requests a day per model. */
-const models = () => list(process.env.GEMINI_MODELS ?? 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite')
+const models = () => list(process.env.GEMINI_MODELS ?? 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest,gemini-3.5-flash-lite,gemini-flash-lite-latest')
 /**
  * Models for the Google Search step. Empty by default: search grounding is not free on current
  * Gemini models, so the agent reads articles itself. With billing on, set e.g. gemini-3.8-flash.
@@ -84,9 +84,14 @@ async function generate(body: Record<string, unknown>, opts: Opts = {}): Promise
       }
       if (r.status === 404) restUntil.set(model, Date.now() + 24 * 3_600_000)
       if (r.status === 404 || r.status === 429 || r.status === 403) break
-      if (r.status >= 500 && attempt === 0) {
-        await new Promise((res) => setTimeout(res, 4000))
-        continue
+      if (r.status >= 500) {
+        // "high demand" spikes: wait once, then rest this model and try the next one
+        if (attempt === 0) {
+          await new Promise((res) => setTimeout(res, 8000))
+          continue
+        }
+        restUntil.set(model, Date.now() + 10 * 60_000)
+        break
       }
       throw new Error(lastErr)
     }

@@ -100,8 +100,20 @@ export async function submitEvidence(sub: Submission): Promise<string> {
   }
 }
 
-export async function getVerdict(id: string): Promise<Submission['verdict'] | null> {
-  const { data: s } = await evidence().getSubmission(id)
+/** Every submission this account has made, so a restart (which wipes local state) loses nothing. */
+export async function listMine(): Promise<any[]> {
+  const out: any[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 20; page++) {
+    const { data } = await evidence().listSubmissions({ cursor, limit: 100 })
+    out.push(...data.items)
+    if (!data.nextCursor) break
+    cursor = data.nextCursor
+  }
+  return out
+}
+
+export function verdictOf(s: any): Submission['verdict'] | null {
   if (s.status === 'queued' || s.status === 'judging') return null
   const m = s.markets?.[0]
   const reward = usdc(m?.bounty?.amount ?? 0)
@@ -109,6 +121,11 @@ export async function getVerdict(id: string): Promise<Submission['verdict'] | nu
   const accepted = s.status === 'judged' && (reward > 0 || /accept|useful|valid|informative/i.test(verdict))
   const why = [verdict, m?.reason, m?.zeroPayReason && `paid 0: ${m.zeroPayReason}`, s.code].filter(Boolean).join(' · ')
   return { accepted, reward, rationale: why, at: new Date().toISOString() }
+}
+
+export async function getVerdict(id: string): Promise<Submission['verdict'] | null> {
+  const { data: s } = await evidence().getSubmission(id)
+  return verdictOf(s)
 }
 
 /** The SDK has no feedback route; feedback goes through the organisers' form. Kept on disk by the caller. */

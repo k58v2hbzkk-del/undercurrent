@@ -25,6 +25,32 @@ export async function submit(sub: Submission): Promise<Submission> {
   }
 }
 
+/** Pull this account's submissions from Delphi into local state (local state is lost on every restart). */
+export async function syncFromDelphi(subs: Submission[]): Promise<number> {
+  if (ENV.MODE !== 'delphi' || ENV.DRY_RUN) return 0
+  const have = new Set(subs.map((s) => s.remoteId).filter(Boolean))
+  let n = 0
+  for (const r of await delphi.listMine()) {
+    if (!r?.id || have.has(r.id)) continue
+    const note: string = r.note ?? ''
+    const side = /Points to NO\b/.test(note) ? 'no' : /Points to YES\b/.test(note) ? 'yes' : undefined
+    subs.push({
+      marketId: String(r.markets?.[0]?.marketAddress ?? '').toLowerCase(),
+      question: note.match(/on "([^"]+)"/)?.[1] ?? '',
+      side: side as Submission['side'],
+      note,
+      links: r.links ?? [],
+      facts: [],
+      createdAt: r.createdAt ?? new Date().toISOString(),
+      status: r.status === 'failed' || r.status === 'rejected' ? 'failed' : 'submitted',
+      remoteId: r.id,
+      verdict: delphi.verdictOf(r) ?? undefined,
+    })
+    n++
+  }
+  return n
+}
+
 export async function refreshVerdicts(subs: Submission[]): Promise<number> {
   if (ENV.MODE !== 'delphi') return 0
   let n = 0

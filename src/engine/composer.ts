@@ -1,3 +1,4 @@
+import { ENV } from '../config.js'
 import type { Fact, Market, Side } from '../types.js'
 
 /**
@@ -39,7 +40,8 @@ export function plan(m: Market, side: Side, facts: Fact[], slotsLeft: number, ho
   if (slotsLeft <= 0 || !facts.length) return []
   const sorted = [...facts].sort((a, b) => b.strength - a.strength)
   const out: Planned[] = []
-  const lastDay = hoursLeft < 24
+  const closing = Date.parse(ENV.COMPETITION_END) - Date.now() < 36 * 3_600_000
+  const lastDay = hoursLeft < 24 || closing
   let i = 0
   while (i < sorted.length && out.length < slotsLeft) {
     const isLastSlot = slotsLeft - out.length === 1
